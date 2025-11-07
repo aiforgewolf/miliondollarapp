@@ -1,0 +1,411 @@
+// HumanOS Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER & AUTHENTICATION
+// ============================================
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  password  String?  // Optional for OAuth users
+  avatar    String?
+  timezone  String   @default("UTC")
+  preferences Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  accounts      Account[]
+  sessions      Session[]
+  tasks         Task[]
+  projects      Project[]
+  notes         Note[]
+  noteFolders   NoteFolder[]
+  integrations  Integration[]
+  transactions  Transaction[]
+  financialAccounts FinancialAccount[]
+  budgets       Budget[]
+  healthMetrics HealthMetric[]
+  sleepData     SleepData[]
+  workouts      Workout[]
+  aiDecisions   AIDecision[]
+  goals         Goal[]
+  subscription  Subscription?
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Subscription {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  plan               String   // 'free', 'pro', 'enterprise'
+  status             String   // 'active', 'canceled', 'past_due'
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  cancelAtPeriodEnd  Boolean  @default(false)
+  stripeCustomerId   String?
+  stripeSubscriptionId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// ============================================
+// TASKS & PROJECTS
+// ============================================
+
+model Task {
+  id                String    @id @default(uuid())
+  userId            String
+  title             String
+  description       String?
+  status            String    @default("todo")
+  priority          String    @default("medium")
+  dueDate           DateTime?
+  estimatedDuration Int?      // minutes
+  actualDuration    Int?      // minutes
+  tags              String[]
+  projectId         String?
+  parentTaskId      String?
+  integrationSource String?
+  integrationId     String?
+  aiScore           Float?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project    Project? @relation(fields: [projectId], references: [id])
+  parentTask Task?    @relation("TaskSubtasks", fields: [parentTaskId], references: [id])
+  subtasks   Task[]   @relation("TaskSubtasks")
+
+  @@index([userId, status])
+  @@index([userId, dueDate])
+  @@map("tasks")
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  color       String   @default("#3B82F6")
+  icon        String?
+  archived    Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks Task[]
+
+  @@index([userId])
+  @@map("projects")
+}
+
+// ============================================
+// FINANCE
+// ============================================
+
+model FinancialAccount {
+  id                String   @id @default(uuid())
+  userId            String
+  name              String
+  type              String   // 'checking', 'savings', 'credit', 'investment', 'loan'
+  balance           Float
+  currency          String   @default("USD")
+  institution       String?
+  integrationSource String?
+  integrationId     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([userId])
+  @@map("financial_accounts")
+}
+
+model Transaction {
+  id                String   @id @default(uuid())
+  userId            String
+  accountId         String
+  amount            Float
+  currency          String   @default("USD")
+  category          String
+  subcategory       String?
+  description       String
+  date              DateTime
+  merchant          String?
+  pending           Boolean  @default(false)
+  integrationSource String?
+  integrationId     String?
+  tags              String[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account FinancialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@index([userId, category])
+  @@map("transactions")
+}
+
+model Budget {
+  id        String   @id @default(uuid())
+  userId    String
+  category  String
+  amount    Float
+  period    String   // 'daily', 'weekly', 'monthly', 'yearly'
+  startDate DateTime
+  endDate   DateTime?
+  alertThreshold Int  @default(80) // percentage
+  alertEnabled   Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("budgets")
+}
+
+// ============================================
+// HEALTH
+// ============================================
+
+model HealthMetric {
+  id                String   @id @default(uuid())
+  userId            String
+  type              String   // 'steps', 'heart_rate', 'weight', etc.
+  value             Float
+  unit              String
+  timestamp         DateTime
+  integrationSource String?
+  metadata          Json?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, timestamp])
+  @@map("health_metrics")
+}
+
+model SleepData {
+  id                String   @id @default(uuid())
+  userId            String
+  date              DateTime
+  duration          Int      // minutes
+  quality           Float?   // 0-100
+  deepSleep         Int?     // minutes
+  lightSleep        Int?     // minutes
+  remSleep          Int?     // minutes
+  awakeTime         Int?     // minutes
+  integrationSource String?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@map("sleep_data")
+}
+
+model Workout {
+  id                String   @id @default(uuid())
+  userId            String
+  type              String   // 'running', 'cycling', 'strength', etc.
+  duration          Int      // minutes
+  caloriesBurned    Float?
+  distance          Float?   // meters
+  avgHeartRate      Int?
+  maxHeartRate      Int?
+  startTime         DateTime
+  endTime           DateTime
+  integrationSource String?
+  metadata          Json?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startTime])
+  @@map("workouts")
+}
+
+// ============================================
+// NOTES & KNOWLEDGE
+// ============================================
+
+model Note {
+  id                String   @id @default(uuid())
+  userId            String
+  title             String
+  content           String
+  format            String   @default("markdown")
+  tags              String[]
+  folderId          String?
+  linkedNoteIds     String[] // Array of note IDs
+  integrationSource String?
+  integrationId     String?
+  isPinned          Boolean  @default(false)
+  isArchived        Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder NoteFolder? @relation(fields: [folderId], references: [id])
+
+  @@index([userId])
+  @@index([userId, folderId])
+  @@map("notes")
+}
+
+model NoteFolder {
+  id       String  @id @default(uuid())
+  userId   String
+  name     String
+  parentId String?
+  color    String?
+  icon     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes Note[]
+
+  @@index([userId])
+  @@map("note_folders")
+}
+
+// ============================================
+// INTEGRATIONS
+// ============================================
+
+model Integration {
+  id             String    @id @default(uuid())
+  userId         String
+  type           String    // 'google', 'notion', 'github', etc.
+  name           String
+  enabled        Boolean   @default(true)
+  credentials    Json      // Encrypted
+  settings       Json
+  syncFrequency  String    @default("hourly")
+  lastSyncAt     DateTime?
+  lastSyncStatus String?   // 'success', 'error', 'pending'
+  lastSyncError  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("integrations")
+}
+
+// ============================================
+// AI & GOALS
+// ============================================
+
+model AIDecision {
+  id          String    @id @default(uuid())
+  userId      String
+  type        String    // 'task_recommendation', 'schedule_optimization', etc.
+  title       String
+  description String
+  confidence  Float     // 0-1
+  impact      String    // 'low', 'medium', 'high'
+  urgency     String    // 'low', 'medium', 'high'
+  actions     Json      // Array of action objects
+  reasoning   String
+  dataPoints  String[]  // IDs of data used
+
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime?
+  acceptedAt DateTime?
+  rejectedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("ai_decisions")
+}
+
+model Goal {
+  id           String    @id @default(uuid())
+  userId       String
+  title        String
+  description  String?
+  type         String    // 'task', 'finance', 'health', 'custom'
+  targetValue  Float?
+  currentValue Float?
+  unit         String?
+  deadline     DateTime?
+  milestones   Json      // Array of milestone objects
+  priority     String    @default("medium")
+  status       String    @default("active")
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  completedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("goals")
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@humanos/ai-core",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@humanos/types": "*",
+    "openai": "^4.26.0",
+    "langchain": "^0.1.7",
+    "@langchain/openai": "^0.0.12",
+    "zod": "^3.22.4",
+    "tiktoken": "^1.0.10"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}
