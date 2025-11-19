@@ -14,6 +14,7 @@ import healthRoutes from './routes/health';
 import noteRoutes from './routes/notes';
 import integrationRoutes from './routes/integrations';
 import aiRoutes from './routes/ai';
+import mindshareRoutes from './routes/mindshare';
 
 dotenv.config();
 
@@ -44,6 +45,7 @@ app.use('/api/health', healthRoutes);
 app.use('/api/notes', noteRoutes);
 app.use('/api/integrations', integrationRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/mindshare', mindshareRoutes);
 
 // Error handling
 app.use(errorHandler);

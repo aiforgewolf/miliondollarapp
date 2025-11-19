@@ -43,6 +43,15 @@ model User {
   goals         Goal[]
   subscription  Subscription?
 
+  // MindShare relations
+  ideas              Idea[]
+  ideaLikes          IdeaLike[]
+  ideaComments       IdeaComment[]
+  connectionsFrom    Connection[] @relation("ConnectionFrom")
+  connectionsTo      Connection[] @relation("ConnectionTo")
+  incubatorSessions  IncubatorSession[]
+  vcInterests        VCInterest[]
+
   @@map("users")
 }
 
@@ -408,4 +417,237 @@ model Goal {
 
   @@index([userId, status])
   @@map("goals")
+}
+
+// ============================================
+// MINDSHARE - SOCIAL NETWORK FOR IDEAS
+// ============================================
+
+model Idea {
+  id          String   @id @default(uuid())
+  userId      String
+  content     String   // Max 200 characters enforced in application
+  category    String?  // e.g., 'tech', 'finance', 'health', 'social', 'other'
+  tags        String[]
+  visibility  String   @default("public") // 'public', 'connections', 'private'
+  status      String   @default("active") // 'active', 'archived', 'validated'
+
+  // AI analysis
+  embedding   Json?    // Vector embedding for similarity matching
+  aiCategory  String?  // AI-suggested category
+  aiTags      String[] // AI-suggested tags
+  sentimentScore Float? // -1 to 1
+  innovationScore Float? // 0 to 1
+
+  // Engagement metrics
+  likesCount     Int @default(0)
+  commentsCount  Int @default(0)
+  matchesCount   Int @default(0)
+  viewsCount     Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  likes           IdeaLike[]
+  comments        IdeaComment[]
+  matchesFrom     IdeaMatch[]     @relation("MatchFromIdea")
+  matchesTo       IdeaMatch[]     @relation("MatchToIdea")
+  incubatorIdeas  IncubatorIdea[]
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([category])
+  @@map("ideas")
+}
+
+model IdeaLike {
+  id      String   @id @default(uuid())
+  ideaId  String
+  userId  String
+
+  createdAt DateTime @default(now())
+
+  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([ideaId, userId])
+  @@index([ideaId])
+  @@index([userId])
+  @@map("idea_likes")
+}
+
+model IdeaComment {
+  id      String @id @default(uuid())
+  ideaId  String
+  userId  String
+  content String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId])
+  @@index([userId])
+  @@map("idea_comments")
+}
+
+model IdeaMatch {
+  id              String   @id @default(uuid())
+  fromIdeaId      String
+  toIdeaId        String
+  similarityScore Float    // 0-1, calculated by AI
+  matchReason     String   // AI explanation
+  matchType       String   // 'similar', 'complementary', 'opposite'
+  status          String   @default("suggested") // 'suggested', 'accepted', 'rejected'
+
+  // Connection context
+  canCollaborate  Boolean  @default(false)
+  collaborationIdeas Json? // Suggestions from AI
+
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+
+  fromIdea Idea @relation("MatchFromIdea", fields: [fromIdeaId], references: [id], onDelete: Cascade)
+  toIdea   Idea @relation("MatchToIdea", fields: [toIdeaId], references: [id], onDelete: Cascade)
+
+  @@unique([fromIdeaId, toIdeaId])
+  @@index([fromIdeaId])
+  @@index([toIdeaId])
+  @@index([similarityScore])
+  @@map("idea_matches")
+}
+
+model Connection {
+  id         String   @id @default(uuid())
+  fromUserId String
+  toUserId   String
+  type       String   // 'co-author', 'investor', 'mentor', 'connection'
+  status     String   @default("pending") // 'pending', 'accepted', 'rejected'
+  message    String?
+  metadata   Json?    // Additional context (shared ideas, etc.)
+
+  createdAt  DateTime  @default(now())
+  acceptedAt DateTime?
+  rejectedAt DateTime?
+
+  fromUser User @relation("ConnectionFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("ConnectionTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId, type])
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([status])
+  @@map("connections")
+}
+
+// ============================================
+// MINDSHARE MONETIZATION
+// ============================================
+
+model IncubatorSession {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  status      String   @default("active") // 'active', 'completed', 'archived'
+  plan        String   // 'basic', 'pro', 'enterprise'
+
+  // Pricing
+  price       Float
+  currency    String   @default("USD")
+  isPaid      Boolean  @default(false)
+
+  // Session data
+  aiAnalysis     Json?   // Comprehensive AI validation
+  marketResearch Json?   // Market analysis data
+  competitors    Json?   // Competitor analysis
+  swotAnalysis   Json?   // SWOT analysis
+  roadmap        Json?   // Suggested roadmap
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  completedAt DateTime?
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ideas IncubatorIdea[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("incubator_sessions")
+}
+
+model IncubatorIdea {
+  id                 String @id @default(uuid())
+  incubatorSessionId String
+  ideaId             String
+
+  // AI Validation metrics
+  feasibilityScore   Float? // 0-1
+  marketPotential    Float? // 0-1
+  competitiveEdge    Float? // 0-1
+  monetizationScore  Float? // 0-1
+  overallScore       Float? // 0-1
+
+  aiRecommendations  Json?  // Array of recommendations
+  risks              Json?  // Array of identified risks
+  nextSteps          Json?  // Suggested action items
+
+  createdAt DateTime @default(now())
+
+  session IncubatorSession @relation(fields: [incubatorSessionId], references: [id], onDelete: Cascade)
+  idea    Idea             @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@unique([incubatorSessionId, ideaId])
+  @@index([incubatorSessionId])
+  @@index([ideaId])
+  @@map("incubator_ideas")
+}
+
+model VCFund {
+  id           String   @id @default(uuid())
+  name         String
+  description  String?
+  website      String?
+  focusAreas   String[] // Industries/categories
+  investmentRange String? // e.g., "$100k-$5M"
+  stage        String?  // 'pre-seed', 'seed', 'series-a', etc.
+  geography    String[] // Regions they invest in
+  logo         String?
+
+  isActive     Boolean  @default(true)
+  isVerified   Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  interests VCInterest[]
+
+  @@index([isActive, isVerified])
+  @@map("vc_funds")
+}
+
+model VCInterest {
+  id       String   @id @default(uuid())
+  vcFundId String
+  userId   String
+  ideaId   String?  // Optional: specific idea they're interested in
+  message  String?
+  status   String   @default("interested") // 'interested', 'meeting_scheduled', 'passed', 'invested'
+
+  metadata Json?    // Meeting notes, deal terms, etc.
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  contactedAt DateTime?
+
+  vcFund VCFund @relation(fields: [vcFundId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([vcFundId])
+  @@index([userId])
+  @@index([status])
+  @@map("vc_interests")
 }

@@ -7,3 +7,4 @@ export * from './note';
 export * from './integration';
 export * from './ai';
 export * from './common';
+export * from './mindshare';
